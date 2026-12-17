@@ -7,7 +7,7 @@ GOTEST=$(GO) test
 GOCLEAN=$(GO) clean
 GOMOD=$(GO) mod
 
-VERSION ?= 1.1.5
+VERSION ?= 1.2.0
 LDFLAGS = -X main.Version=$(VERSION)
 
 build:

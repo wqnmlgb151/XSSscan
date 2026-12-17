@@ -794,3 +794,103 @@ func TestDispatcherTerminatesAfterProof(t *testing.T) {
 		t.Fatalf("dispatcher sent %d candidates for a proven path", delivered)
 	}
 }
+
+// Same-type reflection positions that share one context type cannot be told
+// apart at dispatch time. Attributing candidates to the first anchored position
+// would claim a position that was never proven, so they must use an explicit
+// ambiguous bucket that cannot license early convergence.
+func TestBuildScheduledTasksAmbiguousSameTypePositionsHaveNoAnchorClaim(t *testing.T) {
+	target := model.Target{URL: "http://example.com/page?q=1"}
+	injection := model.InjectionPoint{
+		Target:    target,
+		Parameter: model.Parameter{Name: "q", Value: "1", Type: model.ParamQuery},
+		Contexts: []xctx.Context{
+			ctxAt(xctx.ContextHTMLBody, "response_bytes", 10, "", "", ""),
+			ctxAt(xctx.ContextHTMLBody, "response_bytes", 40, "", "", ""),
+		},
+	}
+	_, inputID, positions := reflectionIdentitiesFor(target, injection)
+	payloads := []payload.Payload{
+		{Value: "p1", Context: xctx.ContextHTMLBody},
+		{Value: "p2", Context: xctx.ContextHTMLBody},
+	}
+	tasks, err := buildScheduledTasks(target, injection, payloads)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 2 {
+		t.Fatalf("expected 2 tasks, got %d", len(tasks))
+	}
+	if tasks[0].path != tasks[1].path {
+		t.Fatal("payloads with the same ambiguous context were split across paths")
+	}
+	for _, pos := range positions {
+		if tasks[0].path == pos.id() {
+			t.Fatalf("ambiguous candidates were attributed to one anchored position: %q", tasks[0].path)
+		}
+	}
+	if want := ambiguousContextPath(inputID, xctx.ContextHTMLBody); tasks[0].path != want {
+		t.Fatalf("ambiguous path = %q, want %q", tasks[0].path, want)
+	}
+	if tasks[0].canConverge || tasks[1].canConverge {
+		t.Fatal("ambiguous same-type positions licensed early convergence")
+	}
+}
+
+// A payload whose context matches no declared position must not inherit the
+// first anchored position's path; recording that anchor would claim an
+// attribution the scan never established.
+func TestBuildScheduledTasksUnmatchedContextHasNoAnchorClaim(t *testing.T) {
+	target := model.Target{URL: "http://example.com/page?q=1"}
+	injection := model.InjectionPoint{
+		Target:    target,
+		Parameter: model.Parameter{Name: "q", Value: "1", Type: model.ParamQuery},
+		Contexts:  []xctx.Context{ctxAt(xctx.ContextHTMLBody, "response_bytes", 10, "", "", "")},
+	}
+	_, inputID, positions := reflectionIdentitiesFor(target, injection)
+	tasks, err := buildScheduledTasks(target, injection, []payload.Payload{{Value: "p1", Context: xctx.ContextCSSBlock}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 {
+		t.Fatalf("expected 1 task, got %d", len(tasks))
+	}
+	if tasks[0].path == positions[0].id() {
+		t.Fatal("unmatched payload inherited the anchored position path")
+	}
+	if want := unattributedContextPath(inputID); tasks[0].path != want {
+		t.Fatalf("fallback path = %q, want %q", tasks[0].path, want)
+	}
+	if tasks[0].canConverge {
+		t.Fatal("unmatched payload licensed early convergence")
+	}
+}
+
+// A unique context type keeps its exact anchor even when another context type
+// has several positions; only the ambiguous type becomes an ambiguous bucket.
+func TestBuildScheduledTasksKeepsUniqueContextAnchored(t *testing.T) {
+	target := model.Target{URL: "http://example.com/page?q=1"}
+	injection := model.InjectionPoint{
+		Target:    target,
+		Parameter: model.Parameter{Name: "q", Value: "1", Type: model.ParamQuery},
+		Contexts: []xctx.Context{
+			ctxAt(xctx.ContextHTMLBody, "response_bytes", 10, "", "", ""),
+			ctxAt(xctx.ContextHTMLBody, "response_bytes", 40, "", "", ""),
+			ctxAt(xctx.ContextHTMLAttrValue, "response_bytes", 80, "input", "value", "'"),
+		},
+	}
+	_, inputID, positions := reflectionIdentitiesFor(target, injection)
+	tasks, err := buildScheduledTasks(target, injection, []payload.Payload{
+		{Value: "p1", Context: xctx.ContextHTMLBody},
+		{Value: "p2", Context: xctx.ContextHTMLAttrValue},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tasks[0].path != ambiguousContextPath(inputID, xctx.ContextHTMLBody) {
+		t.Fatalf("same-type positions lost their ambiguous bucket: %q", tasks[0].path)
+	}
+	if tasks[1].path != positions[2].id() {
+		t.Fatalf("unique context did not keep its exact anchor: %q", tasks[1].path)
+	}
+}

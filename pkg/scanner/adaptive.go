@@ -295,32 +295,48 @@ func buildScheduledTasks(target model.Target, injection model.InjectionPoint, pa
 		return tasks, nil
 	}
 
-	// Map a payload's declared context type to the path of the reflection
-	// position that produced it. Several positions may share a context type; the
-	// first anchored one wins, which keeps the mapping deterministic instead of
-	// depending on map iteration order.
-	byContext := make(map[xctx.ContextType]pathID, len(positions))
+	// Map a payload's declared context type to its reflection position(s). A
+	// type produced by exactly one anchored position has an exact path. A type
+	// shared by several positions cannot be attributed to any single one, so it
+	// gets an explicit ambiguous bucket instead of borrowing the first anchor.
+	// Payloads whose type matches no anchored position use an input-scoped
+	// unattributed bucket. Neither fallback may license early convergence.
+	byContext := make(map[xctx.ContextType][]pathID, len(positions))
 	for i := range injection.Contexts {
 		if i >= len(positions) || !positions[i].Anchored {
 			continue
 		}
-		if _, exists := byContext[injection.Contexts[i].Type]; !exists {
-			byContext[injection.Contexts[i].Type] = positions[i].id()
-		}
+		t := injection.Contexts[i].Type
+		byContext[t] = append(byContext[t], positions[i].id())
 	}
-	fallback := primaryPathID(inputID, positions)
 
 	tasks := make([]scheduledTask, 0, len(payloads))
 	for i := range payloads {
-		id := fallback
+		id := unattributedContextPath(inputID)
 		canConverge := false
-		if mapped, ok := byContext[payloads[i].Context]; ok {
-			id = mapped
+		if mapped := byContext[payloads[i].Context]; len(mapped) == 1 {
+			id = mapped[0]
 			canConverge = len(positions) == 1 && positions[0].Anchored
+		} else if len(mapped) > 1 {
+			id = ambiguousContextPath(inputID, payloads[i].Context)
 		}
 		tasks = append(tasks, scheduledTask{path: id, index: i, canConverge: canConverge})
 	}
 	return tasks, nil
+}
+
+// ambiguousContextPath names a bucket whose context type was produced by more
+// than one anchored reflection position. The bucket is still scoped to one
+// request and context type, but it deliberately carries no position anchor.
+func ambiguousContextPath(inputID string, t xctx.ContextType) pathID {
+	return pathID(inputID + "|ambiguous|" + t.String())
+}
+
+// unattributedContextPath names candidates whose payload context could not be
+// tied to any anchored reflection position. It is request-scoped and never
+// claims a position or permits early convergence.
+func unattributedContextPath(inputID string) pathID {
+	return pathID(inputID + "|unattributed")
 }
 
 // sortPathStats orders stats by dispatched count then id, for stable output.

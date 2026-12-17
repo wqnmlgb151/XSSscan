@@ -21,11 +21,12 @@ type verificationKey struct {
 // groupVerificationCandidates groups findings for execution verification.
 //
 // ReflectionPath separates request identities and candidate planning buckets.
-// Same-type reflections can share the first anchor, so a bucket does not prove
-// which position executed. A successful group retains the checked payload's
-// evidence; alternatives are reproduction options, not independently verified.
-// Missing paths use the legacy URL/parameter/context key. Neither grouping mode
-// establishes per-position coverage.
+// Same-type reflections use an explicit ambiguous bucket rather than borrowing
+// one position's anchor, and unmatched contexts use an unattributed bucket, so
+// a bucket never proves which position executed. A successful group retains the
+// checked payload's evidence; alternatives are reproduction options, not
+// independently verified. Missing paths use the legacy URL/parameter/context
+// key. Neither grouping mode establishes per-position coverage.
 func groupVerificationCandidates(findings []model.Finding) [][]model.Finding {
 	positions := make(map[verificationKey]int)
 	var groups [][]model.Finding

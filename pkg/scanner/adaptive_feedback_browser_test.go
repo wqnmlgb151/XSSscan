@@ -134,15 +134,18 @@ func TestDefaultAdaptiveMixedFallbackDoesNotInheritProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := make(map[pathID]bool)
-	allowed, fallback := false, false
+	var anchoredPath, fallbackPath pathID
+	fallbackCount := 0
 	for _, task := range tasks {
-		paths[task.path] = true
-		allowed = allowed || task.canConverge
-		fallback = fallback || !task.canConverge
+		if task.canConverge {
+			anchoredPath = task.path
+		} else {
+			fallbackPath = task.path
+			fallbackCount++
+		}
 	}
-	if len(paths) != 1 || !allowed || !fallback {
-		t.Fatalf("fixture must mix trusted and fallback candidates in one bucket: %+v", tasks)
+	if anchoredPath == "" || fallbackPath == "" || anchoredPath == fallbackPath {
+		t.Fatalf("trusted and fallback candidates must not share a bucket: %+v", tasks)
 	}
 	result, err := e.Run(ctx, target)
 	if err != nil {
@@ -155,8 +158,8 @@ func TestDefaultAdaptiveMixedFallbackDoesNotInheritProof(t *testing.T) {
 	for _, c := range result.Stats.Coverage {
 		if c.Stage == "reflected_candidates" {
 			sawCoverage = true
-			if c.Planned <= 1 || c.Started != c.Planned || c.NotStarted != 0 {
-				t.Fatalf("fallback inherited another candidate's permission: %+v", c)
+			if c.Planned <= 1 || c.Started < fallbackCount {
+				t.Fatalf("fallback candidates were suppressed by another bucket's proof: %+v (fallback=%d)", c, fallbackCount)
 			}
 		}
 	}

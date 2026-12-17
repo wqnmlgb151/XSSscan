@@ -64,6 +64,11 @@ type Config struct {
 // Scanner performs stored XSS detection.
 type Scanner struct {
 	submissions atomic.Int64
+	planned     atomic.Int64
+	started     atomic.Int64
+	completed   atomic.Int64
+	failed      atomic.Int64
+	canceled    atomic.Int64
 	client      *http.Client
 	config      Config
 	logger      *zap.Logger
@@ -206,6 +211,7 @@ func (s *Scanner) DetectWithError(ctx context.Context, injections []Injection) (
 	if len(injections) == 0 {
 		return nil, nil
 	}
+	s.planned.Store(int64(len(injections)))
 
 	// Resolve trigger URLs ONCE per unique target URL before workers start.
 	// Discovery must not run inside workers: crawler visited state is sticky
@@ -269,12 +275,15 @@ func (s *Scanner) DetectWithError(ctx context.Context, injections []Injection) (
 		go func() {
 			defer wg.Done()
 			for inj := range injCh {
+				s.started.Add(1)
 				select {
 				case <-ctx.Done():
+					s.canceled.Add(1)
 					return
 				default:
 				}
 				if len(triggerByTarget[inj.Target.URL]) == 0 {
+					s.failed.Add(1)
 					continue
 				}
 				lock := targetLocks[inj.Target.URL]
@@ -282,7 +291,14 @@ func (s *Scanner) DetectWithError(ctx context.Context, injections []Injection) (
 				finding, err := s.detectSingleWithError(ctx, inj, triggerByTarget[inj.Target.URL])
 				lock.Unlock()
 				if err != nil {
+					if ctx.Err() != nil {
+						s.canceled.Add(1)
+					} else {
+						s.failed.Add(1)
+					}
 					errCh <- fmt.Errorf("%s parameter %s: %w", inj.Target.URL, inj.Parameter.Name, err)
+				} else {
+					s.completed.Add(1)
 				}
 				if finding != nil {
 					resultCh <- finding
@@ -561,3 +577,25 @@ func ExtractParameters(t model.Target) []model.Parameter {
 
 // SubmissionCount includes marker and candidate submission attempts.
 func (s *Scanner) SubmissionCount() int { return int(s.submissions.Load()) }
+
+// Coverage reports the logical injection checks attempted by this scanner.
+// It counts injection lifecycles, not HTTP submissions or trigger polls, and
+// never implies that a completed injection found or ruled out stored XSS.
+func (s *Scanner) Coverage() model.CheckCoverage {
+	planned := int(s.planned.Load())
+	started := int(s.started.Load())
+	notStarted := planned - started
+	if notStarted < 0 {
+		notStarted = 0
+	}
+	return model.CheckCoverage{
+		Stage:        "stored_injections",
+		PlannedKnown: true,
+		Planned:      planned,
+		Started:      started,
+		Completed:    int(s.completed.Load()),
+		Failed:       int(s.failed.Load()),
+		Canceled:     int(s.canceled.Load()),
+		NotStarted:   notStarted,
+	}
+}

@@ -83,6 +83,10 @@ func TestDetect_MarkerAppearsOnTrigger(t *testing.T) {
 	if f.Payload == marker || f.ExecutionVerified || f.Evidence.DetectionMethod != "stored_context" {
 		t.Errorf("Expected payload-based structural evidence: %+v", f)
 	}
+	cov := scanner.Coverage()
+	if cov.Stage != "stored_injections" || !cov.PlannedKnown || cov.Planned != 1 || cov.Started != 1 || cov.Completed != 1 || cov.Failed != 0 || cov.Canceled != 0 || cov.NotStarted != 0 {
+		t.Errorf("stored injection coverage = %+v", cov)
+	}
 }
 
 func TestDetect_MarkerNeverAppears(t *testing.T) {
@@ -115,6 +119,10 @@ func TestDetect_MarkerNeverAppears(t *testing.T) {
 	findings := scanner.Detect(ssrfguard.WithPolicy(context.Background(), ssrfguard.Policy{AllowPrivate: true}), injections)
 	if len(findings) != 0 {
 		t.Fatalf("Expected 0 findings (marker never appeared), got %d", len(findings))
+	}
+	cov := scanner.Coverage()
+	if cov.Stage != "stored_injections" || !cov.PlannedKnown || cov.Planned != 1 || cov.Started != 1 || cov.NotStarted != 0 {
+		t.Errorf("completed stored check lost coverage: %+v", cov)
 	}
 }
 

@@ -71,6 +71,9 @@ func StoredModule(client *http.Client, config stored.Config, discoverHeaders boo
 		findings, err := detector.DetectWithError(ctx, injections)
 		result.Findings = findings
 		result.Stats.PayloadsSent = detector.SubmissionCount()
+		coverage := detector.Coverage()
+		coverage.Target = target.URL
+		result.Stats.Coverage = []model.CheckCoverage{coverage}
 		return result, err
 	}}
 }

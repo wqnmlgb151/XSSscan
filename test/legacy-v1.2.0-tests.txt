@@ -1,0 +1,3 @@
+github.com/wqnmlgb151/XSSscan/pkg/scanner	TestBuildScheduledTasksAmbiguousSameTypePositionsHaveNoAnchorClaim
+github.com/wqnmlgb151/XSSscan/pkg/scanner	TestBuildScheduledTasksUnmatchedContextHasNoAnchorClaim
+github.com/wqnmlgb151/XSSscan/pkg/scanner	TestBuildScheduledTasksKeepsUniqueContextAnchored

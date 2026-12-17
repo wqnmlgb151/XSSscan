@@ -60,10 +60,12 @@ type Finding struct {
 	Parameter  string            `json:"parameter"`
 	ParamType  ParamType         `json:"param_type"`
 	// ReflectionPath identifies the candidate's planning bucket using request
-	// identity and a reflection anchor. Same-type positions may share the first
-	// anchor; this is not proof of which position executed. Empty paths use the
-	// legacy parameter/context grouping. Execution evidence belongs to the
-	// checked payload, not every position or alternative in its bucket.
+	// identity and, only when the context type maps to exactly one anchored
+	// position, a reflection anchor. Context types produced by several positions
+	// use an explicit "|ambiguous|<type>" bucket and unmatched contexts use an
+	// input-scoped "|unattributed" bucket; neither claims a position. Empty paths
+	// use the legacy parameter/context grouping. Execution evidence belongs to
+	// the checked payload, not every position or alternative in its bucket.
 	ReflectionPath      string      `json:"reflection_path,omitempty"`
 	Payload             string      `json:"payload"`
 	Payloads            []string    `json:"payloads,omitempty"` // all payload variants after same-param aggregation

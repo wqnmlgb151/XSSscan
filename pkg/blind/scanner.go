@@ -37,6 +37,24 @@ func New(client *http.Client, config Config) *Scanner {
 
 func (s *Scanner) Scan(ctx context.Context, target model.Target) (*model.ScanResult, error) {
 	result := &model.ScanResult{Target: target.URL}
+	plannedChecks, startedChecks, completedChecks, failedChecks, canceledChecks := 0, 0, 0, 0, 0
+	defer func() {
+		notStarted := plannedChecks - startedChecks
+		if notStarted < 0 {
+			notStarted = 0
+		}
+		result.Stats.Coverage = []model.CheckCoverage{{
+			Stage:        "blind_submissions",
+			Target:       target.URL,
+			PlannedKnown: true,
+			Planned:      plannedChecks,
+			Started:      startedChecks,
+			Completed:    completedChecks,
+			Failed:       failedChecks,
+			Canceled:     canceledChecks,
+			NotStarted:   notStarted,
+		}}
+	}()
 	if s.config.Callback == "" {
 		return result, fmt.Errorf("callback endpoint not configured")
 	}
@@ -46,6 +64,7 @@ func (s *Scanner) Scan(ctx context.Context, target model.Target) (*model.ScanRes
 		result.Stats.Status = model.ScanSkipped
 		return result, fmt.Errorf("no injectable parameters for blind detection")
 	}
+	plannedChecks = len(parameters) * 3
 	type candidate struct {
 		parameter      model.Parameter
 		payload, token string
@@ -85,16 +104,19 @@ func (s *Scanner) Scan(ctx context.Context, target model.Target) (*model.ScanRes
 				if blindIndex-1 != probeIndex {
 					continue
 				}
+				startedChecks++
 				modified, err := request.InjectTarget(target, parameter, probe.Value)
 				if err == nil {
 					err = ssrfguard.IsURLTargetAllowedContext(ctx, modified.URL)
 				}
 				if err != nil {
+					recordBlindOutcome(ctx, &failedChecks, &canceledChecks)
 					problems = append(problems, err)
 					continue
 				}
 				req, err := http.NewRequestWithContext(ctx, modified.HTTPMethod(), modified.URL, strings.NewReader(modified.Body))
 				if err != nil {
+					recordBlindOutcome(ctx, &failedChecks, &canceledChecks)
 					problems = append(problems, err)
 					continue
 				}
@@ -116,7 +138,10 @@ func (s *Scanner) Scan(ctx context.Context, target model.Target) (*model.ScanRes
 				}
 				candidates[len(candidates)-1].exchange = capture.Snapshot()
 				if err != nil {
+					recordBlindOutcome(ctx, &failedChecks, &canceledChecks)
 					problems = append(problems, err)
+				} else {
+					completedChecks++
 				}
 			}
 		}
@@ -158,4 +183,12 @@ func (s *Scanner) Scan(ctx context.Context, target model.Target) (*model.ScanRes
 		}
 	}
 	return result, errors.Join(problems...)
+}
+
+func recordBlindOutcome(ctx context.Context, failed, canceled *int) {
+	if ctx.Err() != nil {
+		(*canceled)++
+		return
+	}
+	*failed++
 }

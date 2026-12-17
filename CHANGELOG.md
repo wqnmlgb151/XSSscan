@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.0 — 2026-12-17
+
+### 反射位置归因
+
+- 同一参数在响应中出现多个同类型反射位置时，候选改入显式的 `|ambiguous|<type>` 桶；不再借用首个锚点的路径，也不允许提前收敛。
+- 负载上下文未匹配任何已锚定位置时，候选进入请求级 `|unattributed` 桶，不继承锚点归属、不提前停止。
+- 唯一锚定的反射位置继续保留精确路径；`ReflectionPath` 注释与验证分组说明同步更新。新增归因回归测试。
+
+### 跨模块覆盖摘要
+
+- `pkg/stored` 新增 `Coverage()`：按注入生命周期统计 `stored_injections`（planned/started/completed/failed/canceled/not_started），并与 HTTP 提交次数、触发页轮询区分。
+- `pkg/blind` 在每次扫描结果中记录 `blind_submissions` 逻辑覆盖（每个参数 3 次提交检查）；取消、失败与未开始检查如实计入，不冒充完成。
+- `pkg/orchestrator` 将 stored 覆盖写入模块结果与运行级 `Coverage`；报告 Schema 保持 1.1，五格式继续输出已有覆盖字段。
+
 ## 1.1.5-r1 — 2026-11-06
 
 ### 行为变化

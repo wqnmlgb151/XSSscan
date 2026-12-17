@@ -36,6 +36,13 @@ func TestBlindWithoutReflectionAndCorrelation(t *testing.T) {
 	if err == nil || result.Stats.Status != model.ScanPartial || submissions == 0 || len(result.Findings) != 3 || result.Findings[0].Parameter != "q" || result.Findings[0].ExecutionVerified {
 		t.Fatalf("blind result: %+v %v", result, err)
 	}
+	if len(result.Stats.Coverage) != 1 {
+		t.Fatalf("blind coverage missing: %+v", result.Stats.Coverage)
+	}
+	cov := result.Stats.Coverage[0]
+	if cov.Stage != "blind_submissions" || !cov.PlannedKnown || cov.Planned != 3 || cov.Started != 3 || cov.Completed != 0 || cov.Failed != 3 || cov.Canceled != 0 || cov.NotStarted != 0 {
+		t.Fatalf("blind coverage = %+v", cov)
+	}
 	u, _ := url.Parse(result.Findings[0].URL)
 	if u.Host == "callback.test" {
 		t.Fatal("finding lost target")

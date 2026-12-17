@@ -20,6 +20,11 @@ import zipfile
 if not __debug__:
     raise RuntimeError("Release validation requires assertions; do not use optimized Python")
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+import check_version  # noqa: E402
+
 
 def run(args, **kwargs):
     return subprocess.run(args, check=True, capture_output=True, text=True,
@@ -121,8 +126,15 @@ def main():
     parser.add_argument("--goos", required=True)
     parser.add_argument("--goarch", required=True)
     args = parser.parse_args()
-    assert args.version == "1.1.5", "Update the release procedure deliberately for a new version"
     root = Path(__file__).resolve().parent.parent
+    if not check_version.VERSION_RE.fullmatch(args.version):
+        parser.error(f"invalid version {args.version!r} (expected x.y.z)")
+    try:
+        source = check_version.source_version(root)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    if args.version != source:
+        parser.error(f"--version {args.version!r} does not match cmd/main.go {source!r}")
     os.chdir(root)
     assert not run(["git", "status", "--porcelain", "--untracked-files=no"]), "Tracked source dirty"
     commit = run(["git", "rev-parse", "HEAD"])

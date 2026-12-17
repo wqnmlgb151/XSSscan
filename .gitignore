@@ -38,3 +38,6 @@ level*_report
 /ENGINEERING_PLAN.md
 /.agents/
 /.codex/
+
+# Local scan reports (may contain raw evidence and credentials)
+/report.html

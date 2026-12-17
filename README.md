@@ -119,6 +119,7 @@ go test -race -p 1 -count=1 -timeout 15m ./...
 - [容器说明](docs/container.md)：Chromium、非 root、Chrome 沙箱运行条件及验证边界。
 - [凭据入口](docs/credentials.md)：环境变量、文件/stdin 与优先级。
 - [v1.1.5 发布说明](docs/releases/v1.1.5.md)：发布包、兼容性及已知限制。
+- [发布流程](docs/release-process.md)：分支、标签、版本一致性检查与发布清单。
 - [测试与基线](test/README.md)：四类检测、误报/漏报、并发与取消回归。
 - [性能复现](test/performance/README.md)：五轮 A/B、分阶段计时及 pprof；当前合成语料未复现版本退化，不代表真实目标已修复。
 - [历史审计](audit/2026-10-31/REPORT.md)：A 路线审计记录。

@@ -23,6 +23,8 @@ jobs:
         with:
           go-version: '1.26.9'
           cache: true
+      - name: Check version consistency
+        run: python scripts/check_version.py
       - name: Verify dependencies
         run: go mod verify
       - name: Record environment and require Chrome
